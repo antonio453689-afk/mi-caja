@@ -16,6 +16,8 @@ SECRET = os.getenv("SECRET_KEY", "cambia-esto-en-render")
 DB = os.getenv("DATABASE_URL", "sqlite:///./micaja.db")
 if DB.startswith("postgres://"):
     DB = DB.replace("postgres://", "postgresql://", 1)
+if DB.startswith("postgresql://"):  # fuerza el driver psycopg2 que instalamos
+    DB = DB.replace("postgresql://", "postgresql+psycopg2://", 1)
 engine = create_engine(DB, pool_pre_ping=True,
                        connect_args={"check_same_thread": False} if DB.startswith("sqlite") else {})
 SL = sessionmaker(bind=engine, autoflush=False)

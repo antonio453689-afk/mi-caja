@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1B1F3B"><link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/icon.svg"><title>Mi Caja</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body{font-family:'Bricolage Grotesque',system-ui,sans-serif;background:#F5F3EE;color:#1B1F3B;-webkit-tap-highlight-color:transparent}
+.btn{background:#F2A900;color:#1B1F3B;font-weight:800;border-radius:1rem;padding:.9rem 1.2rem;text-align:center}
+.btn:active{transform:scale(.97)}
+.inp{width:100%;background:#fff;border:2px solid #E3DFD5;border-radius:1rem;padding:.85rem 1rem;margin-bottom:.6rem;font-size:1rem}
+.inp:focus{outline:none;border-color:#1B1F3B}
+.ink{background:#1B1F3B;color:#fff}.gan{color:#0F8A5F}.mut{color:#6B6F85}
+.card{background:#fff;border-radius:1.25rem;padding:1.1rem}
+button:focus-visible{outline:3px solid #F2A900;outline-offset:2px}
+</style></head>
+<body>
+<div id="banner" class="max-w-md mx-auto"></div>
+<div id="app" class="max-w-md mx-auto min-h-screen pb-24"></div>
+<nav id="nav" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t flex" style="padding-bottom:env(safe-area-inset-bottom)"></nav>
+<div id="toast" class="fixed top-4 inset-x-0 mx-auto w-max max-w-[90%] ink rounded-full px-5 py-2 text-sm font-semibold z-[60] hidden"></div>
+<script>
+const $=s=>document.querySelector(s);
+const S={tab:'inicio',token:localStorage.getItem('t'),nombre:localStorage.getItem('n'),prods:[],cart:{},metodo:'efectivo',sheet:false,dias:7,reg:false};
+const money=n=>'S/ '+(+n||0).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hidden'),2200)}
+async function loadYo(){try{S.yo=await api('/yo');banner()}catch(e){}}
+function banner(){
+  const y=S.yo,b=$('#banner');if(!y||y.dias_plan>5){b.innerHTML='';return}
+  const wa=y.whatsapp?`<a class="underline font-bold" href="https://wa.me/${y.whatsapp}?text=${encodeURIComponent('Hola, quiero activar mi plan de Mi Caja ('+S.nombre+')')}">Escríbenos por WhatsApp</a>`:'';
+  b.innerHTML=`<div class="m-3 mb-0 rounded-2xl p-3 text-sm font-semibold" style="background:#FFF1CC">${y.dias_plan>0?(y.dias_plan==1?'Te queda 1 día de prueba.':'Te quedan '+y.dias_plan+' días de prueba.'):'Tu plan terminó: puedes ver tus datos, pero no registrar ventas.'} ${y.precio?esc(y.precio)+'. ':''}${wa}</div>`}
+async function api(p,o={}){
+  const r=await fetch('/api'+p,{method:o.method||'GET',headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined});
+  if(r.status===401&&S.token){logout();throw null}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'Revisa los datos e intenta de nuevo');
+  return d}
+function logout(){S.token=null;S.yo=null;localStorage.removeItem('t');localStorage.removeItem('n');go('inicio')}
+async function go(t){
+  S.tab=t;S.sheet=false;
+  if(!S.token){$('#nav').innerHTML='';$('#banner').innerHTML='';return authView()}
+  nav();if(!S.yo)loadYo();
+  try{await({inicio:vInicio,vender:vVender,productos:vProductos,reportes:vReportes})[t]()}catch(e){if(e)toast(e.message)}}
+function nav(){
+  const T=[['inicio','🏠','Inicio'],['vender','💰','Vender'],['productos','📦','Productos'],['reportes','📊','Reportes']];
+  $('#nav').innerHTML=T.map(([k,i,l])=>`<button onclick="go('${k}')" class="flex-1 py-2 text-xs ${S.tab===k?'font-extrabold':'mut'}"><div class="text-xl">${i}</div>${l}</button>`).join('')}
+
+/* ---------- acceso ---------- */
+function authView(){
+  const r=S.reg;
+  $('#app').innerHTML=`<div class="p-6 pt-16"><div class="ink w-16 h-16 rounded-2xl grid place-items-center text-2xl font-extrabold" style="color:#F2A900">S/</div>
+  <h1 class="text-4xl font-extrabold mt-4">Mi Caja</h1>
+  <p class="mut mb-6 mt-1">Anota tus ventas en segundos y mira cuánto ganas cada día.</p>
+  ${r?'<input id="f_n" class="inp" placeholder="Nombre de tu negocio">':''}
+  <input id="f_e" type="email" class="inp" placeholder="Correo">
+  <input id="f_p" type="password" class="inp" placeholder="Contraseña (6 o más caracteres)">
+  ${r?'<label class="flex gap-2 text-sm mut mb-2"><input id="f_a" type="checkbox" class="mt-1"><span>Acepto los <a href="/terminos" target="_blank" class="underline">términos</a> y la <a href="/privacidad" target="_blank" class="underline">política de privacidad</a></span></label>':''}
+  <button onclick="auth()" class="btn w-full mt-1">${r?'Crear mi cuenta':'Entrar'}</button>
+  <button onclick="S.reg=!S.reg;authView()" class="w-full mt-4 text-sm font-semibold">${r?'Ya tengo cuenta':'Crear una cuenta nueva'}</button></div>`}
+async function auth(){
+  try{const d=await api(S.reg?'/registro':'/login',{method:'POST',body:{nombre:$('#f_n')?.value||'',email:$('#f_e').value,password:$('#f_p').value,acepto:!!$('#f_a')?.checked}});
+  S.token=d.token;S.nombre=d.nombre;localStorage.setItem('t',d.token);localStorage.setItem('n',d.nombre);go('inicio')}catch(e){if(e)toast(e.message)}}
+
+/* ---------- inicio ---------- */
+function bars(serie){
+  const mx=Math.max(...serie.map(d=>d.total),0),w=serie.length<=7;
+  return `<div class="flex items-end gap-1 h-28">${serie.map(d=>`<div class="flex-1 rounded-t" style="background:${d.total?'#1B1F3B':'#E3DFD5'};height:${mx?Math.max(d.total/mx*100,d.total?5:2):2}%"></div>`).join('')}</div>
+  ${w?`<div class="flex gap-1 mt-1 text-xs mut">${serie.map(d=>`<div class="flex-1 text-center">${'DLMMJVS'[new Date(d.fecha+'T12:00').getDay()]}</div>`).join('')}</div>`:''}`}
+function topList(t){
+  if(!t.length)return'';
+  return `<div class="card mt-3"><p class="font-bold mb-2">Lo que más vendes</p>${t.map(x=>`<div class="flex justify-between py-1.5 border-b last:border-0 border-stone-100"><span>${esc(x.nombre)} <span class="mut text-sm">x${x.cantidad}</span></span><b>${money(x.total)}</b></div>`).join('')}</div>`}
+async function vInicio(){
+  const r=await api('/resumen?dias=7'),h=r.hoy,a=r.ayer;
+  const dif=a.total>0?Math.round((h.total-a.total)/a.total*100):null;
+  $('#app').innerHTML=`<div class="p-4"><p class="mut">Hola, ${esc(S.nombre)}</p>
+  <div class="ink rounded-3xl p-5 mt-2"><p style="opacity:.7">Vendiste hoy</p>
+  <p class="text-5xl font-extrabold mt-1" style="color:#F2A900">${money(h.total)}</p>
+  <p class="text-sm mt-2" style="opacity:.8">${h.num} venta${h.num==1?'':'s'}${dif===null?'':` — ${dif>=0?'subió':'bajó'} ${Math.abs(dif)}% frente a ayer`}</p></div>
+  <div class="card mt-3"><p class="mut">Ganaste hoy</p><p class="text-3xl font-extrabold gan">${money(h.ganancia)}</p>
+  ${h.sin_costo>0?`<p class="text-sm mt-1" style="color:#B26A00">Vendiste ${money(h.sin_costo)} sin costo registrado. Agrega el costo en Productos para ver tu ganancia real.</p>`:''}</div>
+  <div class="card mt-3"><p class="font-bold mb-3">Últimos 7 días</p>${bars(r.serie)}</div>
+  ${topList(r.top)}
+  <button onclick="go('vender')" class="btn w-full mt-4 text-lg">Registrar una venta</button></div>`}
+
+/* ---------- vender ---------- */
+async function vVender(){try{S.prods=await api('/productos');localStorage.setItem('pr',JSON.stringify(S.prods))}catch(e){if(e instanceof TypeError)S.prods=JSON.parse(localStorage.getItem('pr')||'[]');else throw e}drawVender();sync()}
+function drawVender(){
+  const it=Object.values(S.cart),tot=it.reduce((s,c)=>s+c.p.precio*c.q,0),cnt=it.reduce((s,c)=>s+c.q,0);
+  const M=[['efectivo','Efectivo'],['yape','Yape / Plin'],['tarjeta','Tarjeta']];
+  $('#app').innerHTML=`<div class="p-4 pb-48"><h2 class="text-2xl font-extrabold mb-3">Nueva venta</h2>
+  ${Q().length?`<p class="text-sm font-semibold mb-2" style="color:#B26A00">${Q().length} venta${Q().length==1?'':'s'} por sincronizar (sin internet)</p>`:''}
+  ${S.prods.length?`<div class="grid grid-cols-2 gap-3">${S.prods.map(p=>`<button onclick="add(${p.id})" class="card text-left active:scale-95 transition relative"><p class="font-semibold leading-tight">${esc(p.nombre)}</p><p class="font-extrabold mt-2">${money(p.precio)}</p>${S.cart[p.id]?`<span class="absolute top-2 right-2 ink text-xs rounded-full px-2 py-0.5 font-bold">x${S.cart[p.id].q}</span>`:''}</button>`).join('')}</div>`
+  :`<div class="card"><p class="font-semibold">Aún no tienes productos</p><p class="mut text-sm mt-1">Créalos en la pestaña Productos, o registra la venta con un monto libre.</p></div>`}
+  <button onclick="libre()" class="w-full mt-4 rounded-2xl py-3 font-bold" style="border:2px dashed #1B1F3B">Venta rápida con monto libre</button></div>
+  ${cnt?`<div class="fixed inset-x-0 max-w-md mx-auto px-3" style="bottom:calc(4.3rem + env(safe-area-inset-bottom))"><div class="bg-white rounded-3xl shadow-2xl p-4" style="border:2px solid #1B1F3B">
+  ${S.sheet?`<div class="mb-3">${it.map(c=>`<div class="flex items-center justify-between py-1"><span class="flex-1">${esc(c.p.nombre)}</span><button onclick="chg(${c.p.id},-1)" class="w-9 h-9 rounded-full bg-stone-100 font-bold">−</button><b class="w-8 text-center">${c.q}</b><button onclick="chg(${c.p.id},1)" class="w-9 h-9 rounded-full bg-stone-100 font-bold">+</button></div>`).join('')}
+  <div class="flex gap-2 mt-3">${M.map(([k,l])=>`<button onclick="S.metodo='${k}';drawVender()" class="flex-1 rounded-xl py-2 text-sm font-bold ${S.metodo===k?'ink':'bg-stone-100'}">${l}</button>`).join('')}</div></div>`:''}
+  <div class="flex items-center gap-3"><button onclick="S.sheet=!S.sheet;drawVender()" class="flex-1 text-left"><p class="text-xs mut">${cnt} producto${cnt==1?'':'s'} · ${S.sheet?'ocultar':'ver detalle'}</p><p class="text-2xl font-extrabold">${money(tot)}</p></button><button onclick="cobrar()" class="btn px-8 text-lg">Cobrar</button></div></div></div>`:''}`}
+function add(id){const c=S.cart[id]||(S.cart[id]={p:S.prods.find(x=>x.id==id),q:0});c.q++;navigator.vibrate?.(15);drawVender()}
+function chg(id,d){S.cart[id].q+=d;if(S.cart[id].q<=0)delete S.cart[id];if(!Object.keys(S.cart).length)S.sheet=false;drawVender()}
+const Q=()=>JSON.parse(localStorage.getItem('q')||'[]'),setQ=q=>localStorage.setItem('q',JSON.stringify(q));
+async function postVenta(body){
+  body.fecha=new Date().toISOString();
+  try{await api('/ventas',{method:'POST',body});toast('Venta registrada')}
+  catch(e){if(e instanceof TypeError){setQ([...Q(),body]);toast('Sin internet: venta guardada en tu celular')}else throw e}
+  navigator.vibrate?.(60)}
+async function sync(){
+  const q=Q();if(!q.length||!S.token)return;const rest=[];
+  for(const b of q){try{await api('/ventas',{method:'POST',body:b})}catch(e){if(e instanceof TypeError||(e&&/terminó/.test(e.message)))rest.push(b)}}
+  setQ(rest);if(rest.length<q.length)toast('Ventas sincronizadas');if(S.tab==='vender')drawVender()}
+addEventListener('online',sync);
+async function cobrar(){
+  try{await postVenta({items:Object.values(S.cart).map(c=>({producto_id:c.p.id,cantidad:c.q})),metodo:S.metodo});S.cart={};S.sheet=false;drawVender()}catch(e){if(e)toast(e.message)}}
+async function libre(){
+  const m=parseFloat((prompt('¿Cuánto vendiste? (S/)')||'').replace(',','.'));if(!(m>0))return;
+  try{await postVenta({monto:m,metodo:S.metodo});drawVender()}catch(e){if(e)toast(e.message)}}
+
+/* ---------- productos ---------- */
+async function vProductos(){S.prods=await api('/productos');drawProd()}
+function drawProd(){
+  $('#app').innerHTML=`<div class="p-4"><div class="flex justify-between items-center mb-3"><h2 class="text-2xl font-extrabold">Productos</h2><button onclick="editP()" class="btn !py-2 !px-4">Agregar</button></div>
+  ${S.prods.map(p=>`<button onclick="editP(${p.id})" class="card w-full mb-2 flex justify-between items-center text-left"><div><p class="font-semibold">${esc(p.nombre)}</p>
+  <p class="text-xs" style="color:${p.costo==null?'#B26A00':'#6B6F85'}">${p.costo==null?'Falta el costo':'Costo '+money(p.costo)+' — ganas '+money(p.precio-p.costo)}</p></div><b>${money(p.precio)}</b></button>`).join('')||'<div class="card"><p class="font-semibold">Aún no hay productos</p><p class="mut text-sm mt-1">Toca Agregar y escribe el nombre y el precio. El costo es opcional, pero con él verás tu ganancia.</p></div>'}</div>`}
+function editP(id){
+  const p=S.prods.find(x=>x.id==id)||{},m=document.createElement('div');
+  m.id='modal';m.className='fixed inset-0 z-50 flex items-end';m.style.background='rgba(27,31,59,.5)';
+  m.innerHTML=`<div class="bg-white w-full max-w-md mx-auto rounded-t-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))"><h3 class="font-extrabold text-xl mb-3">${id?'Editar producto':'Nuevo producto'}</h3>
+  <input id="p_n" class="inp" placeholder="Nombre" value="${esc(p.nombre)}">
+  <input id="p_p" class="inp" type="number" inputmode="decimal" step="0.01" placeholder="Precio de venta (S/)" value="${p.precio??''}">
+  <input id="p_c" class="inp" type="number" inputmode="decimal" step="0.01" placeholder="Costo (opcional)" value="${p.costo??''}">
+  <button onclick="saveP(${id||0})" class="btn w-full">Guardar</button>
+  ${id?`<button onclick="delP(${id})" class="w-full mt-3 text-sm font-semibold" style="color:#B3261E">Eliminar producto</button>`:''}
+  <button onclick="$('#modal').remove()" class="w-full mt-2 text-sm mut">Cancelar</button></div>`;
+  document.body.appendChild(m)}
+async function saveP(id){
+  const c=$('#p_c').value;
+  try{await api(id?'/productos/'+id:'/productos',{method:id?'PUT':'POST',body:{nombre:$('#p_n').value,precio:parseFloat($('#p_p').value),costo:c===''?null:parseFloat(c)}});
+  $('#modal').remove();toast('Producto guardado');vProductos()}catch(e){if(e)toast(e.message)}}
+async function delP(id){if(!confirm('¿Eliminar este producto? Tus ventas anteriores no cambian.'))return;
+  try{await api('/productos/'+id,{method:'DELETE'});$('#modal').remove();vProductos()}catch(e){if(e)toast(e.message)}}
+
+/* ---------- reportes ---------- */
+async function vReportes(){
+  const [r,v]=await Promise.all([api('/resumen?dias='+S.dias),api('/ventas')]);
+  const T=r.serie.reduce((a,d)=>({t:a.t+d.total,g:a.g+d.ganancia,n:a.n+d.num}),{t:0,g:0,n:0});
+  $('#app').innerHTML=`<div class="p-4"><div class="flex justify-between items-center mb-3"><h2 class="text-2xl font-extrabold">Reportes</h2>
+  <div class="flex gap-1">${[7,30].map(d=>`<button onclick="S.dias=${d};vReportes()" class="rounded-full px-4 py-1.5 text-sm font-bold ${S.dias===d?'ink':'bg-white'}">${d} días</button>`).join('')}</div></div>
+  <div class="grid grid-cols-2 gap-3"><div class="ink rounded-2xl p-4"><p class="text-sm" style="opacity:.7">Vendiste</p><p class="text-2xl font-extrabold" style="color:#F2A900">${money(T.t)}</p><p class="text-xs mt-1" style="opacity:.7">${T.n} ventas</p></div>
+  <div class="card"><p class="text-sm mut">Ganaste</p><p class="text-2xl font-extrabold gan">${money(T.g)}</p></div></div>
+  <div class="card mt-3">${bars(r.serie)}</div>${topList(r.top)}
+  <div class="card mt-3"><p class="font-bold mb-2">Últimas ventas</p>${v.map(x=>`<div class="flex items-center justify-between py-2 border-b last:border-0 border-stone-100"><div class="min-w-0"><p class="font-semibold">${money(x.total)} <span class="mut text-xs font-normal">${x.fecha.slice(8)}/${x.fecha.slice(5,7)} ${x.hora} · ${esc(x.metodo)}</span></p><p class="text-xs mut truncate">${esc(x.detalle)}</p></div><button onclick="anular(${x.id})" class="text-xs font-bold ml-2" style="color:#B3261E">Anular</button></div>`).join('')||'<p class="mut text-sm">Todavía no registraste ventas.</p>'}</div>
+  <button onclick="logout()" class="w-full mt-4 text-sm mut">Cerrar sesión</button></div>`}
+async function anular(id){if(!confirm('¿Anular esta venta?'))return;try{await api('/ventas/'+id,{method:'DELETE'});toast('Venta anulada');vReportes()}catch(e){if(e)toast(e.message)}}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+go('inicio');
+</script></body></html>
